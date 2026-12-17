@@ -1,13 +1,23 @@
+
 "use client";
 
 import {
   GoogleAuthProvider,
   onAuthStateChanged,
-  signInWithPopup,
+  signInWithRedirect,
   signOut as fbSignOut,
   type User,
 } from "firebase/auth";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
 import { getFirebase, isFirebaseConfigured } from "@/lib/firebase";
 import { ensureUserProfile } from "@/lib/firestore/users";
 import type { UserProfile } from "@/types/firebase";
@@ -34,16 +44,23 @@ const AuthContext = createContext<AuthState>({
 
 export const useAuth = () => useContext(AuthContext);
 
-export default function AuthProvider({ children }: { children: React.ReactNode }) {
+export default function AuthProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(isFirebaseConfigured);
 
   useEffect(() => {
     if (!isFirebaseConfigured) return;
+
     const { auth } = getFirebase();
+
     return onAuthStateChanged(auth, async (u) => {
       setUser(u);
+
       if (u) {
         try {
           setProfile(await ensureUserProfile(u));
@@ -53,13 +70,14 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
       } else {
         setProfile(null);
       }
+
       setLoading(false);
     });
   }, []);
 
   const signIn = useCallback(async () => {
     const { auth } = getFirebase();
-    await signInWithPopup(auth, new GoogleAuthProvider());
+    await signInWithRedirect(auth, new GoogleAuthProvider());
   }, []);
 
   const signOut = useCallback(async () => {
@@ -72,9 +90,21 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   }, [user]);
 
   const value = useMemo(
-    () => ({ user, profile, loading, configured: isFirebaseConfigured, signIn, signOut, refreshProfile }),
+    () => ({
+      user,
+      profile,
+      loading,
+      configured: isFirebaseConfigured,
+      signIn,
+      signOut,
+      refreshProfile,
+    }),
     [user, profile, loading, signIn, signOut, refreshProfile]
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
