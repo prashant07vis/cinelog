@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /users/{uid} {
+      allow read: if true;
+            // username must end with the owner's own uid prefix and can never change
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.username.matches('[a-z0-9-]+-' + uid[0:4].lower());
+      allow update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.username == resource.data.username;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+
+      match /watchlist/{movieId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create, update: if request.auth != null
+                && request.resource.data.userId == request.auth.uid
+        && request.resource.data.username
+          == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username
+        && reviewId == request.auth.uid + '_' + string(request.resource.data.movieId)
+        && request.resource.data.rating >= 0.5
+        && request.resource.data.rating <= 5;
+      allow delete: if request.auth != null && resource.data.userId == request.auth.uid;
+    }
+
+    match /lists/{listId} {
+      allow read: if resource.data.isPublic == true
+        || (request.auth != null && resource.data.ownerId == request.auth.uid);
+      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid;
+      allow update, delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /follows/{followId} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.followerId == request.auth.uid
+        && followId == request.auth.uid + '_' + request.resource.data.followingId;
+      allow delete: if request.auth != null && resource.data.followerId == request.auth.uid;
+    }
+  }
+}
