@@ -13,9 +13,9 @@ Reply with ONLY a JSON array, no markdown, no commentary. Each item: {"title": s
 "reason" is one short sentence explaining why it fits the request. Use the original release year.`;
 
 export async function POST(req: NextRequest) {
-  const key = process.env.ANTHROPIC_API_KEY;
+  const key = process.env.GROQ_API_KEY;
   if (!key) {
-    return NextResponse.json({ error: "ANTHROPIC_API_KEY is missing in .env.local" }, { status: 500 });
+    return NextResponse.json({ error: "GROQ_API_KEY is missing in .env.local" }, { status: 500 });
   }
   const body = (await req.json().catch(() => null)) as { prompt?: string } | null;
   const prompt = body?.prompt?.trim();
@@ -23,28 +23,25 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Write a request of up to 500 characters." }, { status: 400 });
   }
 
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": key,
-      "anthropic-version": "2023-06-01",
-    },
+    headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
     body: JSON.stringify({
-      model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
-      max_tokens: 1000,
-      system: SYSTEM,
-      messages: [{ role: "user", content: prompt }],
+      model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
+      max_completion_tokens: 2000,
+      reasoning_effort: "low",
+      messages: [
+        { role: "system", content: SYSTEM },
+        { role: "user", content: prompt },
+      ],
     }),
   });
   if (!res.ok) {
-    return NextResponse.json({ error: `AI request failed (${res.status})` }, { status: 502 });
+    return NextResponse.json({ error: res.status === 429 ? "AI is busy, try again in a minute." : `AI request failed (${res.status})` }, { status: 502 });
   }
 
   const data = await res.json();
-  const text: string = (data.content ?? [])
-    .map((b: { type: string; text?: string }) => (b.type === "text" ? b.text : ""))
-    .join("");
+  const text: string = data.choices?.[0]?.message?.content ?? "";
   const match = text.match(/\[[\s\S]*\]/);
   let picks: Pick[] = [];
   try {
